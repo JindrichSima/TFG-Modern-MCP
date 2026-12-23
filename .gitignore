@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+Data/
+node_modules/
+dist/
+storage/*
+!storage/.gitkeep
+Screenshots/*
+!Screenshots/.gitkeep
+*.log

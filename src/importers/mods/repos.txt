@@ -1,0 +1,16 @@
+# Directory under Data/mods, GitHub project, branch or tag, optional sparse subdirectory
+fowlplay aqariio/Fowl-Play.wiki master
+species Peculiar-Room/Species.wiki master
+tumbleweed Konwboj/Tumbleweed.wiki master
+advanced-loot-info yanny7/AdvancedLootInfo.wiki master
+comforts illusivesoulworks/comforts.wiki master
+lootr LootrMinecraft/Lootr.wiki master
+sophisticated-backpacks P3pp3rF1y/SophisticatedBackpacks.wiki master
+exposure mortuusars/Exposure 1.20.1-1.9-backport docs
+inventory-profiles-next Inventory-Profiles-Next/Inventory-Profiles-Next.github.io main docs
+gregtechceu-modern GregTechCEu/GregTech-Modern v7.5.3-1.20.1 docs/content/Gameplay
+create-cc Creators-of-Create/wiki main src/users/cc-tweaked-integration
+create-connected hlysine/create_connected.wiki master
+create-steam-n-rails Layers-of-Railways/Railway.wiki master
+advanced-peripherals IntelligenceModding/Advanced-Peripherals-Documentation 0.7 docs
+betterp2p LasmGratel/BetterP2P-Manual master src

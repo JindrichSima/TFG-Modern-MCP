@@ -1,0 +1,43 @@
+x-service: &base
+  image: tfc-knowledge:local
+  build: .
+  init: true
+  user: "${TFC_UID:-1000}:${TFC_GID:-1000}"
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  environment: &env
+    AI_URL: ${AI_URL:-}
+    AI_KEY: ${AI_KEY:-}
+    AI_EMBED_MODEL: ${AI_EMBED_MODEL:-Qwen3-VL-Embedding-8B}
+    AI_VISION_MODEL: ${AI_VISION_MODEL:-AI-Local}
+
+services:
+  mcp:
+    <<: *base
+    command: ["http"]
+    restart: unless-stopped
+    environment:
+      <<: *env
+      MCP_HOST: 0.0.0.0
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./storage:/app/storage:ro
+      - ${SCREENSHOTS_DIR:-./Screenshots}:/app/Screenshots:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8765/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 5s
+  indexer:
+    <<: *base
+    command: ["index"]
+    profiles: ["tools"]
+    environment:
+      <<: *env
+      INDEX_CONCURRENCY: ${INDEX_CONCURRENCY:-4}
+    volumes:
+      - ./Data:/app/Data:ro
+      - ./storage:/app/storage

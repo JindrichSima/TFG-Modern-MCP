@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "@core/*": ["./Data/outcropmap/src/core/*"],
+      "@worldgen/*": ["./Data/outcropmap/src/worldgen/*"],
+      "@data/*": ["./Data/outcropmap/src/data/*"],
+      "@render/*": ["./Data/outcropmap/src/render/*"],
+      "@layers/*": ["./Data/outcropmap/src/layers/*"],
+      "@app/*": ["./Data/outcropmap/src/app/*"],
+      "@ui/*": ["./Data/outcropmap/src/ui/*"],
+      "@forge/*": ["./Data/outcropmap/src/forge/*"],
+      "@util/*": ["./Data/outcropmap/src/util/*"],
+      "@platform/*": ["./Data/outcropmap/src/platform/*"],
+      "@workers/*": ["./Data/outcropmap/src/workers/*"]
+    },
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "verbatimModuleSyntax": false,
+    "exactOptionalPropertyTypes": false,
+    "noUncheckedIndexedAccess": false,
+    "module": "ESNext",
+    "target": "ES2023",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "esModuleInterop": true
+  },
+  "include": ["src", "tests"]
+}

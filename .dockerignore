@@ -1,0 +1,12 @@
+**
+!package.json
+!package-lock.json
+!build.mjs
+!tsconfig.json
+!src/**
+!Data/outcropmap/tsconfig.json
+!Data/outcropmap/src/**
+!Data/outcropmap/LICENSE
+!Data/outcropmap/NOTICE.md
+!Data/outcropmap/package.json
+!Data/outcropmap/ads.config.json
