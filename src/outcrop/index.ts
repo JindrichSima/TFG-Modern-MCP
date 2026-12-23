@@ -1,20 +1,15 @@
 import { resolve } from 'node:path'
 import { Worker } from 'node:worker_threads'
 import { z } from 'zod/v4'
+import { imageOutputEnabled } from '../config'
+import { coordinate, farmSchemas, worldSeed as seed } from '../farming/schema'
 
 const profile = z
   .enum(['tfg', 'tfc-1.20'])
   .default('tfg')
   .describe('TFG Modern 0.13.8 or TFC 1.20.x for Minecraft 1.20.1.')
-const seed = z
-  .string()
-  .trim()
-  .min(1)
-  .max(128)
-  .describe('World seed as a string, even for 64-bit numbers. Text seeds use Java conversion rules.')
 const id = z.string().trim().min(1).max(160)
 const work = z.int().min(0).max(149)
-const coordinate = z.int().min(-29_999_984).max(29_999_984)
 const point = z.strictObject({
   profile,
   seed,
@@ -42,6 +37,7 @@ const area = point.extend({
   max_rainfall: z.number().min(0).optional().describe('Maximum annual rainfall in mm.'),
 })
 const schemas = {
+  ...farmSchemas,
   solve_anvil: z.strictObject({
     profile,
     recipe: id.optional().describe('Recipe key or full ID, e.g. tfc:anvil/steel_saw_blade.'),
@@ -76,6 +72,12 @@ type ToolResult = { data: any; image?: { data: string; mimeType: string } }
 type Guide = { id: string; markdown: string }
 
 const descriptions: Record<Tool, string> = {
+  get_plant_requirements:
+    'Look up planting temperature, hydration, nutrients, support and fruit seasons. Use English plant names or IDs. Includes TFG Beneath and Mars requirements.',
+  plan_farm:
+    'Compare outdoor cultivation with a managed field. Returns monthly climate, planting and harvest estimates, irrigation and nutrients as JSON with optional charts. Supply a seed and X/Z, measured annual temperature and Z, or 12 local temperatures. Pass read_climate readings as observed. Ask the user for missing_inputs before inferring seasons.',
+  find_base_sites:
+    'Rank overworld sites by farming and nearby resources. Supply a seed with center X/Z or named observations. Radius 0 checks one seed site. Use view map for a numbered seed map. Report any partial coverage. Use plan_farm for the chosen site to explain water, nutrients and sowing dates.',
   solve_anvil:
     'Finds the shortest anvil sequence and shows the work value after each action. Supply a recipe with either a target or a seed. Custom rules require an exact target.',
   probe_world:
@@ -83,7 +85,7 @@ const descriptions: Record<Tool, string> = {
   find_nearby:
     'Finds the nearest predicted deposits or structures, or matching sites on a sampled grid. Supply at least one filter. All environmental conditions must hold at the same location.',
   render_map:
-    'Returns a north-up PNG map and JSON with center readings (center), marker readings (markerReadings) and layer samples (grid.values, rows by grid.z and columns by grid.x). Use probe_world for other coordinates. Optional filters add numbered results from find_nearby.',
+    'Returns JSON with center readings (center), marker readings (markerReadings) and layer samples (grid.values, rows by grid.z and columns by grid.x). Includes a north-up PNG map when image output is enabled. Use probe_world for other coordinates. Optional filters add numbered results from find_nearby.',
 }
 
 // A generator has a sizeable mutable cache. Run one request at a time outside
@@ -95,7 +97,7 @@ let tail = Promise.resolve()
 
 async function execute<T>(op: Operation, args: unknown): Promise<T> {
   const thread = (worker ??= new Worker(resolve('dist/outcrop-worker.cjs'), {
-    env: { XDG_CACHE_HOME: process.env.XDG_CACHE_HOME },
+    env: { XDG_CACHE_HOME: process.env.XDG_CACHE_HOME, MCP_OUTPUT_IMAGES: String(imageOutputEnabled) },
     execArgv: [],
     resourceLimits: { maxOldGenerationSizeMb: 640 },
   }))

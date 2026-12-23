@@ -21,6 +21,7 @@ services:
     environment:
       <<: *env
       MCP_HOST: 0.0.0.0
+      MCP_OUTPUT_IMAGES: ${MCP_OUTPUT_IMAGES:-true}
     ports:
       - "127.0.0.1:8765:8765"
     volumes:

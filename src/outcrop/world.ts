@@ -196,7 +196,7 @@ type Candidate = XY & {
 export type Marker = Candidate & { number: number; distance: number }
 const distance = (a: XY, b: XY) => Math.hypot(a.x - b.x, a.z - b.z)
 
-function deposit(g: WorldGenerator, d: DepositFeature): Candidate {
+export function deposit(g: WorldGenerator, d: DepositFeature) {
   const key = veinFilterId(d.ore)
   return {
     id: d.id,
@@ -217,14 +217,13 @@ function deposit(g: WorldGenerator, d: DepositFeature): Candidate {
       key,
       d.depthBelowSurface,
     ),
-  }
+  } satisfies Candidate
 }
 
 // Enumerate non-overlapping chunks in order of their minimum distance from
 // the origin. A marker can move away from its generating chunk, so include a
 // halo for discs and accept only markers whose centres belong to this tile.
-function tiles(a: AreaArgs) {
-  const size = 256
+export function tiles(a: XY & { radius: number }, size = 256) {
   const boxes = []
   for (let x = Math.floor((a.x - a.radius) / size) * size; x <= a.x + a.radius; x += size) {
     for (let z = Math.floor((a.z - a.radius) / size) * size; z <= a.z + a.radius; z += size) {

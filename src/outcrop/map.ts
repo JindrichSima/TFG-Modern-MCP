@@ -1,4 +1,5 @@
 import sharp from 'sharp'
+import { imageOutputEnabled } from '../config'
 import { getRasterLayer } from '../../Data/outcropmap/src/layers/index'
 import { categoricalColor, hashString, sequentialColor } from '../../Data/outcropmap/src/render/colormap'
 import type { WorldGenerator } from '../../Data/outcropmap/src/worldgen/api/types'
@@ -56,13 +57,18 @@ function sampleGrid(g: WorldGenerator, a: MapArgs) {
   }
 }
 
-function drawLayer(g: WorldGenerator, a: MapArgs, pixels: Uint8ClampedArray, step: number): Legend[] {
+function drawLayer(
+  g: WorldGenerator,
+  a: MapArgs,
+  pixels: Uint8ClampedArray | undefined,
+  step: number,
+): Legend[] {
   const key = a.layer
   const layer = getRasterLayer(key)!
   const ox = a.x - a.radius,
     oz = a.z - a.radius
   const scale = layer.legend
-  if (key !== 'rock' && key !== 'biome') layer.render(g, pixels, ox, oz, sourceSize, step, palette)
+  if (pixels && key !== 'rock' && key !== 'biome') layer.render(g, pixels, ox, oz, sourceSize, step, palette)
   if (scale?.kind === 'ramp') {
     const unit = scale.unit ?? (key === 'temperature' ? '°C' : 'mm')
     return scale.stops.map((stop) => ({
@@ -105,6 +111,7 @@ function drawLayer(g: WorldGenerator, a: MapArgs, pixels: Uint8ClampedArray, ste
       const x = Math.floor(ox + col * step)
       const id = key === 'rock' ? surfaceRock(g, x, z) : g.biome(x, z)
       if (id) freq.set(id, (freq.get(id) ?? 0) + 1)
+      if (!pixels) continue
       const color = colors.get(id ?? '') ?? palette['map-bg']
       pixels[offset++] = (color >> 16) & 255
       pixels[offset++] = (color >> 8) & 255
@@ -122,9 +129,10 @@ function drawLayer(g: WorldGenerator, a: MapArgs, pixels: Uint8ClampedArray, ste
     }))
 }
 
+type Pin = Pick<Marker, 'x' | 'z' | 'name' | 'number'>
 // Keep badges apart, including at the crosshair. The line ends at the
 // unshifted feature centre, even for several features in the same column.
-function pins(a: MapArgs, markers: Marker[]) {
+function pins(a: MapArgs, markers: Pin[]) {
   const cx = left + size / 2,
     cy = top + size / 2
   const used = [{ x: cx, y: cy }]
@@ -158,12 +166,11 @@ function pins(a: MapArgs, markers: Marker[]) {
     .join('')
 }
 
-function overlay(a: MapArgs, entries: Legend[], markers: Marker[], partial: boolean) {
+function overlay(a: MapArgs, entries: Legend[], markers: Pin[], partial: boolean, title: string) {
   const cx = left + size / 2,
     cy = top + size / 2
   const blocks = Math.max(1, 2 ** Math.floor(Math.log2(a.radius / 2)))
   const scalePixels = (size * blocks) / (a.radius * 2)
-  const title = names[a.layer]
   const profile = a.profile === 'tfg' ? 'TFG 0.13.8' : 'TFC 1.20.x'
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" font-family="DejaVu Sans, sans-serif" fill="#eff3ef">
     <text x="24" y="46" font-size="27" font-weight="bold">${title}</text>
@@ -203,23 +210,47 @@ function overlay(a: MapArgs, entries: Legend[], markers: Marker[], partial: bool
   return Buffer.from(svg)
 }
 
+export async function renderLayer(
+  g: WorldGenerator,
+  a: MapArgs,
+  markers: Pin[],
+  partial: boolean,
+  title = names[a.layer],
+) {
+  const pixels = imageOutputEnabled ? new Uint8ClampedArray(sourceSize * sourceSize * 4) : undefined
+  const step = (a.radius * 2) / sourceSize
+  const entries = drawLayer(g, a, pixels, step)
+  const data = {
+    layer: a.layer,
+    grid: sampleGrid(g, a),
+    legend: entries,
+    north: '-Z',
+    blocks_per_sample: step,
+    width,
+    height,
+  }
+  if (!pixels) return { data, image: undefined }
+  const png = await sharp(Buffer.from(pixels.buffer), {
+    raw: { width: sourceSize, height: sourceSize, channels: 4 },
+  })
+    .resize(size, size, { kernel: 'nearest' })
+    .extend({ left, top, bottom: height - size - top, right: width - size - left, background: '#13212a' })
+    .composite([{ input: overlay(a, entries, markers, partial, title) }])
+    .png()
+    .toBuffer()
+  return {
+    data,
+    image: { data: png.toString('base64'), mimeType: 'image/png' },
+  }
+}
+
 export async function render(g: WorldGenerator, a: MapArgs, deadline: number) {
   if (a.dimension !== 'overworld' && a.layer !== 'biome' && !(a.dimension === 'nether' && a.layer === 'rock'))
     throw new InputError(
       'This layer is unavailable in the selected dimension. Use biome for planets, or biome or rock for Beneath.',
     )
   const found = nearby(g, a, deadline - 6000, true)
-  const pixels = new Uint8ClampedArray(sourceSize * sourceSize * 4)
-  const step = (a.radius * 2) / sourceSize
-  const entries = drawLayer(g, a, pixels, step)
-  const png = await sharp(Buffer.from(pixels.buffer), {
-    raw: { width: sourceSize, height: sourceSize, channels: 4 },
-  })
-    .resize(size, size, { kernel: 'nearest' })
-    .extend({ left, top, bottom: height - size - top, right: width - size - left, background: '#13212a' })
-    .composite([{ input: overlay(a, entries, found.markers, found.partial) }])
-    .png()
-    .toBuffer()
+  const layer = await renderLayer(g, a, found.markers, found.partial)
   return {
     data: {
       ...found,
@@ -228,14 +259,8 @@ export async function render(g: WorldGenerator, a: MapArgs, deadline: number) {
         const { biome, surfaceY, rocks, climate } = environment(g, x, z)
         return { number, x, z, biome, surfaceY, rocks, climate }
       }),
-      layer: a.layer,
-      grid: sampleGrid(g, a),
-      legend: entries,
-      north: '-Z',
-      blocks_per_sample: step,
-      width,
-      height,
+      ...layer.data,
     },
-    image: { data: png.toString('base64'), mimeType: 'image/png' },
+    image: layer.image,
   }
 }

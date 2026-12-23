@@ -12,6 +12,8 @@ import tfg from '../../Data/outcropmap/src/data/tfg/anvil-recipes.json'
 import type { AnvilArgs, AreaArgs, MapArgs, PointArgs } from './index'
 import { InputError, probe, nearby, world } from './world'
 import { render } from './map'
+import { farmPlan, plantRequirements, baseSites } from '../farming/tools'
+import type { CatalogArgs, FarmArgs, SiteArgs } from '../farming/schema'
 
 type CatalogueItem = { id: string; recipeId: string; result: { item: string }; rules: string[]; tier: number }
 
@@ -85,6 +87,9 @@ function forge(a: AnvilArgs) {
 }
 
 type Request =
+  | { op: 'get_plant_requirements'; args: CatalogArgs }
+  | { op: 'plan_farm'; args: FarmArgs }
+  | { op: 'find_base_sites'; args: SiteArgs }
   | { op: 'guides' }
   | { op: 'solve_anvil'; args: AnvilArgs }
   | { op: 'probe_world'; args: PointArgs }
@@ -94,6 +99,12 @@ type Request =
 async function run(request: Request) {
   const deadline = performance.now() + 19_000
   switch (request.op) {
+    case 'get_plant_requirements':
+      return plantRequirements(request.args)
+    case 'plan_farm':
+      return farmPlan(request.args)
+    case 'find_base_sites':
+      return baseSites(request.args, deadline)
     case 'guides': {
       const ctx = renderContext({ adsEnabled: false }, true)
       return GUIDE_IDS.map((id) => ({ id, markdown: guideMarkdown(id, ctx) }))

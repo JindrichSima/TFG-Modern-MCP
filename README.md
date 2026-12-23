@@ -1,6 +1,6 @@
 # TFC Knowledge MCP
 
-A local Model Context Protocol (MCP) server for TerraFirmaCraft (TFC) and TerraFirmaGreg Modern (TFG). Search the English guides in English or Czech, look up recipes and ore deposits, identify screenshots, calculate anvil steps, and render maps from a world seed. The server returns source passages, citations, images, and calculation results. Your MCP client writes the final answer.
+A local Model Context Protocol (MCP) server for TerraFirmaCraft (TFC) and TerraFirmaGreg Modern (TFG). Search the guides, look up recipes and ore deposits, identify screenshots, calculate anvil steps, plan a farm and compare base sites with or without a world seed. The server returns source passages, citations, images and calculation results. Your MCP client writes the final answer.
 
 ## Quick start
 
@@ -27,6 +27,7 @@ If you already have a `.env` file, keep it. Otherwise, copy [`.env.example`](.en
 | `AI_KEY` | API access key |
 | `AI_EMBED_MODEL` | `Qwen3-VL-Embedding-8B`. The server expects 4,096-dimensional embeddings for text and images. |
 | `AI_VISION_MODEL` | `AI-Local` for image descriptions and screenshot recognition |
+| `MCP_OUTPUT_IMAGES` | Defaults to `true`. Set to `false` to omit image attachments from all MCP responses. |
 | `INDEX_CONCURRENCY` | Concurrent indexing requests. Defaults to 4, with a maximum of 12. |
 | `SCREENSHOTS_DIR` | Host directory for input images. Defaults to `./Screenshots`. |
 | `TFC_UID`, `TFC_GID` | Container user and group IDs. Both default to 1000. If the project files have a different owner, use the values from `id -u` and `id -g` for that user. |
@@ -79,6 +80,12 @@ The client launches a separate container without publishing a port. This works e
 
 With either transport, call `knowledge_status` with `{"check_ai": true}` to check index coverage and test the embedding API.
 
+### Text and JSON only
+
+Set `MCP_OUTPUT_IMAGES=false` in `.env` to disable image output for every client of this service. Maps and charts keep their numeric JSON, including map grids, legends and markers. `get_image` returns the image ID, dimensions and citations. Screenshot input, image search and indexing still work.
+
+To restore image attachments, set `MCP_OUTPUT_IMAGES=true`. After changing the setting, recreate the HTTP container with `docker compose up -d --wait mcp` or reconnect your stdio client. Check `knowledge_status.imageOutputEnabled` to verify the active setting. No reindexing is required.
+
 ## MCP tools
 
 | Tool | Inputs and results |
@@ -93,6 +100,10 @@ With either transport, call `knowledge_status` with `{"check_ai": true}` to chec
 | `probe_world` | Supply `seed`, `x`, and `z`, with optional `profile` and `dimension`, to inspect a block column. |
 | `find_nearby` | Use the same coordinates and at least one filter to find deposits, structures, or suitable terrain ordered by distance. |
 | `render_map` | Supply a center, seed, and optional filters. Returns a PNG and machine-readable readings for the center, numbered markers, and a grid across the map. |
+| `get_plant_requirements` | Look up cultivated temperature and hydration ranges, nutrients, supports and fruit seasons. Includes TFG Beneath and Mars. |
+| `read_climate` | Read a Climate screenshot using `filename` or `base64`. Returns recognized measurements and missing fields. |
+| `plan_farm` | Use a seed, measurements or screenshot readings to compare the current field with managed plots and estimate sowing and harvest months. |
+| `find_base_sites` | Rank locations by farming, bronze, iron, anvil rock and flux stone. Adjust priorities and resources or compare observations without a seed. |
 | `knowledge_status` | List indexed sources, versions, record types, models, and OutCrop profiles. Set `check_ai: true` to test the embedding endpoint. |
 
 ### Search and citations
@@ -116,6 +127,21 @@ Use `game` to select `tfc` or `tfg`. Versions have equal priority by default. Th
 Search combines SQLite FTS5 with BM25 ranking, exact ID matches, and cosine similarity between normalized embeddings. Reciprocal Rank Fusion merges the rankings, with additional weight for matching titles, sections, and query intent. Passages retain the original English text. AI-generated image captions carry an `[AI]` label.
 
 Use `url`, `section`, `revision`, `mcVersion`, and `modVersion` to cite a result. When sources disagree, use the rules for the requested pack and version. The TFG guide and wiki take precedence over a mod’s default mechanics.
+
+### Farming and base sites
+
+Ask your client to plan an outdoor farm. For example, “My annual average is 15.5 °C with 325 mm of rainfall at Z −7500 and Y 64. When can I plant garlic and rice?” The client can call `plan_farm` with these arguments.
+
+```json
+{
+  "average_temperature_c": 15.5, "rainfall_mm": 325, "z": -7500, "y": 64,
+  "crops": ["garlic", "rice"], "view": "calendar"
+}
+```
+
+The calculator returns numeric JSON as text and `structuredContent`. When image output is enabled, it also returns a PNG unless you set `view` to `none`. For a seasonal estimate, supply the annual average and Z, a seed with X and Z, or twelve monthly temperatures. If the season is unknown, the tool returns plant requirements and asks for missing readings.
+
+See the [farming guide](docs/farming.md) for screenshots, irrigation and nutrient estimates, and [choosing a base](docs/base-sites.md) for ranking, map coverage and manual comparisons. The TFG calculator uses 0.13.21 plant rules. Seed predictions use the older OutCrop 0.13.8 terrain model.
 
 ### Maps and forging
 
@@ -208,7 +234,7 @@ Inspect `knowledge_status` → `index.modFeeds` for each feed's mod, category, v
 
 - Update existing Git checkouts separately. For changes to the five primary sources, run `docker compose run --rm indexer index`. The indexer reuses embeddings for unchanged passages and images. Rerun the same command to resume interrupted indexing.
 - Run `docker compose run --rm indexer sync` to refresh the supplementary checkouts and web pages, restore the pinned TFG guide, and rebuild the index. The indexer reads local Git files without pulling changes. It reuses pinned downloads and caches web responses for one hour. Plain `index` reuses the saved mod guides without contacting their hosts.
-- After changing the service or OutCrop code, repeat the build, index, and startup steps. The image includes OutCrop code and tables. After changing models, reindex and recreate the service.
+- For calculator changes, rebuild the image and recreate the service. Plant data and calculation code ship in the image. When indexed sources, OutCrop tables or models change, also rebuild the index.
 - `storage/knowledge.sqlite` holds the published index and images. `storage/cache.sqlite` stores completed embeddings and descriptions. `storage/modern/` holds the downloaded TFG guide. `storage/mods/0.13.21/` contains cached downloads, validated illustrations and per-feed snapshots. The indexer checks integrity before replacing the active index. Clients see the new data on their next call.
 - Use `docker compose ps` and `docker compose logs mcp` to inspect the HTTP service. Stop it with `docker compose down`. Local data stays on disk.
 
@@ -220,7 +246,7 @@ The API at `AI_URL` processes indexed text and images, semantic search queries, 
 
 For image input, use a single filename directly under the screenshot directory, for example `{"filename": "anvil.png"}`, or pass the image as `base64`. PNG, JPEG, GIF, and WebP files up to 6 MiB and 32 megapixels are supported. The service rejects symlinks, arbitrary paths, and remote URLs.
 
-Full-text search, exact lookups, document reading, maps, and forging remain available if the AI API goes offline. Seeds passed to calculation tools stay in local memory. The service does not write them to logs or disk.
+Full-text search, exact lookups, document reading, maps, forging, farming calculations and base site searches remain available if the AI API goes offline. Climate screenshot recognition needs the vision model. Seeds passed to calculation tools stay in local memory. The service does not write them to logs or disk.
 
 ## Development and tests
 
@@ -232,7 +258,7 @@ npm run typecheck
 npm test
 ```
 
-With a completed `sync` and the HTTP service running, `npm run smoke` tests both transports and the live models using a sample anvil screenshot. To run the stdio server directly from the project root, use the following commands.
+With a completed `sync` and the HTTP service running, `npm run smoke` tests both transports, farm and site results, and the live models using sample anvil and Climate screenshots. To run the stdio server directly from the project root, use the following commands.
 
 ```sh
 npm run build
